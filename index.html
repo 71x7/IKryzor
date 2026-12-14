@@ -148,6 +148,7 @@
   .dc-deco { position: absolute; left: -10%; top: -10%; width: 120%; height: 120%; max-width: none; pointer-events: none; z-index: 1; }
   .dc-av.has-deco #dc-avatar { border-color: transparent; box-shadow: none; }
   .badges { display: flex; flex-wrap: wrap; gap: .4rem; margin-top: .65rem; }
+  .chip { padding: .15rem .55rem; background: #1a1f28; border-radius: 5px; color: var(--moon); font-size: .75rem; font-weight: 600; }
   .badges img { width: 22px; height: 22px; }
   .dc-body { padding: .9rem 1.1rem 1.2rem; }
   .dc-name { margin: 0; font-size: 1.4rem; font-weight: 700; line-height: 1.25; overflow-wrap: anywhere; }
@@ -401,6 +402,12 @@
         var i = document.createElement("img");
         i.src = b.icon; i.alt = b.title || ""; i.title = b.title || "";
         bd.appendChild(i);
+      });
+      (p.tags || []).forEach(function (t) {
+        if (typeof t !== "string") return;
+        var c = document.createElement("span");
+        c.className = "chip"; c.textContent = t.slice(0, 40);
+        bd.appendChild(c);
       });
       bd.hidden = !bd.children.length;
       if (typeof p.bio === "string" && p.bio) { $("dc-bio").textContent = p.bio; $("dc-bio-box").hidden = false; }
