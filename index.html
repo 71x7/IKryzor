@@ -415,46 +415,42 @@
     var U = 6 * DPR;                       // pixeles del lienzo por pixel de la skin
     var parts = null, amp = 0, phase = 0;
 
-    function make(skin, k, ov, sx, sy, w, h, ox, oy) {
-      var c = document.createElement("canvas"); c.width = w * k; c.height = h * k;
-      var g = c.getContext("2d"); g.imageSmoothingEnabled = false;
-      g.drawImage(skin, sx * k, sy * k, w * k, h * k, 0, 0, w * k, h * k);
-      if (ov) g.drawImage(skin, ox * k, oy * k, w * k, h * k, 0, 0, w * k, h * k);
-      return c;
-    }
-    function shade(c) {
-      var d = document.createElement("canvas"); d.width = c.width; d.height = c.height;
-      var g = d.getContext("2d"); g.drawImage(c, 0, 0);
-      g.globalCompositeOperation = "source-atop"; g.fillStyle = "rgba(0,0,0,.3)"; g.fillRect(0, 0, d.width, d.height);
-      return d;
-    }
     function setup(skin) {
       var k = skin.naturalWidth / 64, ov = skin.naturalHeight / k >= 64;
-      var arm = make(skin, k, ov, 40, 20, 4, 12, 40, 36), leg = make(skin, k, ov, 0, 20, 4, 12, 0, 36);
+      function m(sx, sy, w, h, ox, oy, o, flip) {
+        var c = document.createElement("canvas"); c.width = w * k; c.height = h * k;
+        var g = c.getContext("2d"); g.imageSmoothingEnabled = false;
+        if (flip) { g.translate(c.width, 0); g.scale(-1, 1); }
+        g.drawImage(skin, sx * k, sy * k, w * k, h * k, 0, 0, w * k, h * k);
+        if (o) g.drawImage(skin, ox * k, oy * k, w * k, h * k, 0, 0, w * k, h * k);
+        return c;
+      }
       parts = {
-        head: make(skin, k, true, 0, 8, 8, 8, 32, 8),
-        body: make(skin, k, ov, 16, 20, 4, 12, 16, 36),
-        arm: arm, leg: leg, arm2: shade(arm), leg2: shade(leg)
+        head: m(8, 8, 8, 8, 40, 8, true),
+        body: m(20, 20, 8, 12, 20, 36, ov),
+        armR: m(44, 20, 4, 12, 44, 36, ov),
+        armL: ov ? m(36, 52, 4, 12, 52, 52, true) : m(44, 20, 4, 12, 0, 0, false, true),
+        legR: m(4, 20, 4, 12, 4, 36, ov),
+        legL: ov ? m(20, 52, 4, 12, 4, 52, true) : m(4, 20, 4, 12, 0, 0, false, true)
       };
       root.classList.add("ready"); draw(); kick();
     }
-    function limb(img, y, ang) {
-      ctx.save(); ctx.translate(0, y); ctx.rotate(ang);
-      ctx.drawImage(img, -2 * U, 0, 4 * U, 12 * U); ctx.restore();
-    }
+    // De frente, camina en el sitio: la pierna que avanza se levanta y el brazo contrario se adelanta.
     function draw() {
       if (!parts) return;
       ctx.clearRect(0, 0, cv.width, cv.height); ctx.imageSmoothingEnabled = false;
-      var sw = Math.sin(phase) * .85 * amp, bob = Math.abs(Math.cos(phase)) * U * .4 * amp;
+      var s = Math.sin(phase) * amp, bob = Math.abs(Math.cos(phase)) * U * .35 * amp;
+      var lr = Math.max(0, s), ll = Math.max(0, -s);
       ctx.save();
-      ctx.translate(cv.width / 2, cv.height - 32 * U - 3 * DPR - bob);
-      ctx.scale(-1, 1);                    // mira hacia el contenido
-      limb(parts.arm2, 8 * U, sw);
-      limb(parts.leg2, 20 * U, -sw);
-      ctx.drawImage(parts.body, -2 * U, 8 * U, 4 * U, 12 * U);
-      limb(parts.leg, 20 * U, sw);
-      ctx.drawImage(parts.head, -4 * U, 0, 8 * U, 8 * U);
-      limb(parts.arm, 8 * U, -sw);
+      ctx.translate(cv.width / 2, cv.height - 3 * DPR);        // pies en el suelo
+      ctx.rotate(s * .03);
+      var top = -32 * U - bob, hip = top + 20 * U, sh = top + 8 * U;
+      ctx.drawImage(parts.legR, -4 * U, hip, 4 * U, 12 * U + bob - lr * 2.6 * U);
+      ctx.drawImage(parts.legL, 0, hip, 4 * U, 12 * U + bob - ll * 2.6 * U);
+      ctx.drawImage(parts.body, -4 * U, sh, 8 * U, 12 * U);
+      ctx.drawImage(parts.armR, -8 * U, sh, 4 * U, 12 * U - ll * 1.8 * U);
+      ctx.drawImage(parts.armL, 4 * U, sh, 4 * U, 12 * U - lr * 1.8 * U);
+      ctx.drawImage(parts.head, -4 * U, top, 8 * U, 8 * U);
       ctx.restore();
     }
 
@@ -462,6 +458,7 @@
     function fallback() {
       var list = [
         "https://starlightskins.lunareclipse.studio/render/default/" + UUID + "/full",
+        "https://s.namemc.com/3d/skin/body.png?id=71174b1076860283&model=classic&width=300&height=500",
         "https://mc-heads.net/body/" + UUID + "/400",
         "https://crafatar.com/renders/body/" + UUID + "?overlay&scale=8"
       ], i = 0, im = new Image();
@@ -470,16 +467,25 @@
       im.onerror = function () { i++; if (i < list.length) im.src = list[i]; };
       im.src = list[0];
     }
-    var skins = ["https://crafatar.com/skins/" + UUID, "https://mc-heads.net/skin/" + UUID, "https://minotar.net/skin/" + NAME];
+    var skins = [
+      "https://s.namemc.com/i/71174b1076860283.png",
+      "https://mc-heads.net/skin/" + UUID,
+      "https://minotar.net/skin/" + NAME,
+      "https://crafatar.com/skins/" + UUID
+    ];
     (function load(i) {
       if (i >= skins.length) { fallback(); return; }
-      var im = new Image(); im.referrerPolicy = "no-referrer";
+      var im = new Image(), done = false;
+      function next() { if (done) return; done = true; load(i + 1); }
+      var to = setTimeout(next, 4500);
+      im.referrerPolicy = "no-referrer";
       im.onload = function () {
+        if (done) return;
         var w = im.naturalWidth, h = im.naturalHeight;
-        if (w % 64 || (h !== w && h !== w / 2)) return load(i + 1);
-        setup(im);
+        if (w % 64 || (h !== w && h !== w / 2)) { clearTimeout(to); return next(); }
+        done = true; clearTimeout(to); setup(im);
       };
-      im.onerror = function () { load(i + 1); };
+      im.onerror = function () { clearTimeout(to); next(); };
       im.src = skins[i];
     })(0);
 
