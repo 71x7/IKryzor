@@ -125,8 +125,10 @@
   .contact .wrap { display: flex; justify-content: center; }
   .dcard { width: min(100%, 460px); margin-inline: auto; }
   .dcard-stage { position: relative; z-index: 1; margin-bottom: -2.6rem; }
-  .dock { aspect-ratio: 9 / 5; }
-  .ped { position: relative; height: 74px; margin-top: -8px; display: flex; justify-content: center; }
+  .dock { position: relative; overflow: hidden; aspect-ratio: 9 / 5; }
+  .dockchar { position: absolute; left: 50%; top: -4.464%; height: 178.57%; aspect-ratio: 3 / 5; transform: translateX(-50%); visibility: hidden; pointer-events: none; }
+  .dockchar canvas { display: block; width: 100%; height: 100%; image-rendering: pixelated; filter: drop-shadow(0 8px 10px rgba(0, 0, 0, .45)); }
+  .ped { position: relative; z-index: 1; height: 74px; margin-top: -8px; display: flex; justify-content: center; }
   .ped-slab {
     width: 54%; height: 100%; display: grid; place-items: center; border-radius: 16px;
     background: linear-gradient(180deg, #11536f, #0b3a50); border-top: 2px solid #38c8f2;
@@ -412,6 +414,9 @@
     var BW = 120, BH = 200, DPR = 2;
     var cv = document.createElement("canvas"), ctx = cv.getContext("2d");
     cv.width = BW * DPR; cv.height = BH * DPR; root.appendChild(cv);
+    var dc = document.createElement("div"), dcv = document.createElement("canvas");
+    dc.className = "dockchar"; dcv.width = BW * DPR; dcv.height = BH * DPR; dc.appendChild(dcv); dock.appendChild(dc);
+    var dctx = dcv.getContext("2d");
     var U = 6 * DPR;                       // pixeles del lienzo por pixel de la skin
     var parts = null, amp = 0, phase = 0;
 
@@ -433,16 +438,15 @@
         legR: m(4, 20, 4, 12, 4, 36, ov),
         legL: ov ? m(20, 52, 4, 12, 4, 52, true) : m(4, 20, 4, 12, 0, 0, false, true)
       };
+      paint(dctx, 0, 0);
       root.classList.add("ready"); draw(); kick();
     }
     // De frente, camina en el sitio: la pierna que avanza se levanta y el brazo contrario se adelanta.
-    function draw() {
-      if (!parts) return;
-      ctx.clearRect(0, 0, cv.width, cv.height); ctx.imageSmoothingEnabled = false;
-      var s = Math.sin(phase) * amp, bob = Math.abs(Math.cos(phase)) * U * .35 * amp;
+    function paint(ctx, s, bob) {
+      ctx.clearRect(0, 0, ctx.canvas.width, ctx.canvas.height); ctx.imageSmoothingEnabled = false;
       var lr = Math.max(0, s), ll = Math.max(0, -s);
       ctx.save();
-      ctx.translate(cv.width / 2, cv.height - 3 * DPR);        // pies en el suelo
+      ctx.translate(ctx.canvas.width / 2, ctx.canvas.height - 3 * DPR);        // pies en el suelo
       ctx.rotate(s * .03);
       var top = -32 * U - bob, hip = top + 20 * U, sh = top + 8 * U;
       ctx.drawImage(parts.legR, -4 * U, hip, 4 * U, 12 * U + bob - lr * 2.6 * U);
@@ -452,6 +456,10 @@
       ctx.drawImage(parts.armL, 4 * U, sh, 4 * U, 12 * U - lr * 1.8 * U);
       ctx.drawImage(parts.head, -4 * U, top, 8 * U, 8 * U);
       ctx.restore();
+    }
+    function draw() {
+      if (!parts) return;
+      paint(ctx, Math.sin(phase) * amp, Math.abs(Math.cos(phase)) * U * .35 * amp);
     }
 
     // respaldo: si no carga la skin, usa un render fijo
@@ -512,9 +520,13 @@
       var x = sm.x + (dx - sm.x) * t, y = sm.y + (dy - sm.y) * t, sc = sm.s + (sd - sm.s) * t;
       root.style.transform = "translate3d(" + x.toFixed(1) + "px," + y.toFixed(1) + "px,0) scale(" + sc.toFixed(4) + ")";
       // las piernas quedan escondidas detras del pedestal
-      var cut = slab.getBoundingClientRect().top + 3, tc = clamp((t - .6) / .4, 0, 1);
+      var cut = slab.getBoundingClientRect().top, tc = clamp((t - .6) / .4, 0, 1);
       var crop = Math.max(0, (y + BH * sc - cut) / sc) * tc;
       root.style.clipPath = crop > .5 ? "inset(0 0 " + crop.toFixed(1) + "px 0)" : "none";
+      // ya acoplado: se usa la copia que vive dentro de la tarjeta (se mueve con la pagina, sin desfase)
+      var native = !!parts && t >= .999 && !(p > .9 && r.bottom - 62 < r.height);
+      root.style.visibility = native ? "hidden" : "";
+      dc.style.visibility = native ? "visible" : "hidden";
 
       // camina mientras se mueve; el paso va al ritmo de lo que avanza
       var dist = lx === null ? 0 : Math.hypot(x - lx, y - ly);
