@@ -188,6 +188,7 @@
     transform-origin: 0 0; opacity: 0; transition: opacity .3s; will-change: transform;
   }
   .buddy.ready { opacity: 1; }
+  .buddy canvas { position: absolute; inset: 0; width: 100%; height: 100%; image-rendering: pixelated; filter: drop-shadow(0 8px 10px rgba(0, 0, 0, .45)); }
   .buddy img { position: absolute; bottom: 0; left: 50%; height: 100%; width: auto; max-width: none; transform: translateX(-50%); opacity: 0; transition: opacity .12s; filter: drop-shadow(0 8px 10px rgba(0, 0, 0, .45)); }
   .buddy img.on { opacity: 1; }
   @media print { .buddy { display: none; } }
@@ -402,39 +403,88 @@
     });
   })();
 
-  // Personaje de NameMC (iLaxucy): baja con el scroll y se para sobre la tarjeta de Discord.
-  // NameMC no tiene API pública; el render se pide por UUID a servicios de skins, con respaldos.
+  // Personaje de NameMC (iLaxucy): camina mientras baja con el scroll y se para sobre la tarjeta de Discord.
+  // NameMC no tiene API pública: la skin se pide por UUID a servicios de skins, con respaldos.
   (function () {
-    var UUID = "eeb27e14-e2d5-4ba5-aefc-3bf26da3c854";
+    var UUID = "eeb27e14-e2d5-4ba5-aefc-3bf26da3c854", NAME = "iLaxucy";
     var root = document.getElementById("buddy"), dock = document.getElementById("dock");
     var reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    var BW = 120, BH = 200;
-    function srcs(pose) {
-      return [
-        "https://starlightskins.lunareclipse.studio/render/" + pose + "/" + UUID + "/full",
-        "https://mc-heads.net/body/" + UUID + "/400",
-        "https://crafatar.com/renders/body/" + UUID + "?overlay&scale=8"
-      ];
+    var BW = 120, BH = 200, DPR = 2;
+    var cv = document.createElement("canvas"), ctx = cv.getContext("2d");
+    cv.width = BW * DPR; cv.height = BH * DPR; root.appendChild(cv);
+    var U = 6 * DPR;                       // pixeles del lienzo por pixel de la skin
+    var parts = null, amp = 0, phase = 0;
+
+    function make(skin, k, ov, sx, sy, w, h, ox, oy) {
+      var c = document.createElement("canvas"); c.width = w * k; c.height = h * k;
+      var g = c.getContext("2d"); g.imageSmoothingEnabled = false;
+      g.drawImage(skin, sx * k, sy * k, w * k, h * k, 0, 0, w * k, h * k);
+      if (ov) g.drawImage(skin, ox * k, oy * k, w * k, h * k, 0, 0, w * k, h * k);
+      return c;
     }
-    var poses = { walk: "walking", idle: "default", cross: "crossed" }, imgs = {};
-    Object.keys(poses).forEach(function (k) {
-      var list = srcs(poses[k]), i = 0, im = new Image();
-      im.alt = ""; im.decoding = "async"; im.referrerPolicy = "no-referrer";
-      im.onload = function () { im.dataset.ok = "1"; root.classList.add("ready"); pose(cur, true); };
-      im.onerror = function () { i++; if (i < list.length) im.src = list[i]; };
-      im.src = list[0];
-      imgs[k] = im; root.appendChild(im);
-    });
-    var cur = "idle";
-    function pose(k, force) {
-      if (k === cur && !force) return;
-      cur = k;
-      var use = imgs[k].dataset.ok ? k : (imgs.idle.dataset.ok ? "idle" : null);
-      if (!use) { for (var n in imgs) if (imgs[n].dataset.ok) { use = n; break; } }
-      Object.keys(imgs).forEach(function (n) { imgs[n].classList.toggle("on", n === use); });
+    function shade(c) {
+      var d = document.createElement("canvas"); d.width = c.width; d.height = c.height;
+      var g = d.getContext("2d"); g.drawImage(c, 0, 0);
+      g.globalCompositeOperation = "source-atop"; g.fillStyle = "rgba(0,0,0,.3)"; g.fillRect(0, 0, d.width, d.height);
+      return d;
+    }
+    function setup(skin) {
+      var k = skin.naturalWidth / 64, ov = skin.naturalHeight / k >= 64;
+      var arm = make(skin, k, ov, 40, 20, 4, 12, 40, 36), leg = make(skin, k, ov, 0, 20, 4, 12, 0, 36);
+      parts = {
+        head: make(skin, k, true, 0, 8, 8, 8, 32, 8),
+        body: make(skin, k, ov, 16, 20, 4, 12, 16, 36),
+        arm: arm, leg: leg, arm2: shade(arm), leg2: shade(leg)
+      };
+      root.classList.add("ready"); draw(); kick();
+    }
+    function limb(img, y, ang) {
+      ctx.save(); ctx.translate(0, y); ctx.rotate(ang);
+      ctx.drawImage(img, -2 * U, 0, 4 * U, 12 * U); ctx.restore();
+    }
+    function draw() {
+      if (!parts) return;
+      ctx.clearRect(0, 0, cv.width, cv.height); ctx.imageSmoothingEnabled = false;
+      var sw = Math.sin(phase) * .85 * amp, bob = Math.abs(Math.cos(phase)) * U * .4 * amp;
+      ctx.save();
+      ctx.translate(cv.width / 2, cv.height - 32 * U - 3 * DPR - bob);
+      ctx.scale(-1, 1);                    // mira hacia el contenido
+      limb(parts.arm2, 8 * U, sw);
+      limb(parts.leg2, 20 * U, -sw);
+      ctx.drawImage(parts.body, -2 * U, 8 * U, 4 * U, 12 * U);
+      limb(parts.leg, 20 * U, sw);
+      ctx.drawImage(parts.head, -4 * U, 0, 8 * U, 8 * U);
+      limb(parts.arm, 8 * U, -sw);
+      ctx.restore();
     }
 
-    var sm = null, raf = 0, moving = false, timer = 0;
+    // respaldo: si no carga la skin, usa un render fijo
+    function fallback() {
+      var list = [
+        "https://starlightskins.lunareclipse.studio/render/default/" + UUID + "/full",
+        "https://mc-heads.net/body/" + UUID + "/400",
+        "https://crafatar.com/renders/body/" + UUID + "?overlay&scale=8"
+      ], i = 0, im = new Image();
+      im.alt = ""; im.referrerPolicy = "no-referrer";
+      im.onload = function () { cv.hidden = true; im.className = "on"; root.appendChild(im); root.classList.add("ready"); };
+      im.onerror = function () { i++; if (i < list.length) im.src = list[i]; };
+      im.src = list[0];
+    }
+    var skins = ["https://crafatar.com/skins/" + UUID, "https://mc-heads.net/skin/" + UUID, "https://minotar.net/skin/" + NAME];
+    (function load(i) {
+      if (i >= skins.length) { fallback(); return; }
+      var im = new Image(); im.referrerPolicy = "no-referrer";
+      im.onload = function () {
+        var w = im.naturalWidth, h = im.naturalHeight;
+        if (w % 64 || (h !== w && h !== w / 2)) return load(i + 1);
+        setup(im);
+      };
+      im.onerror = function () { load(i + 1); };
+      im.src = skins[i];
+    })(0);
+
+    // posicion: baja con el scroll y se acopla a la tarjeta
+    var sm = null, raf = 0, lx = null, ly = null;
     function clamp(v, a, b) { return Math.min(b, Math.max(a, v)); }
     function frame() {
       raf = 0;
@@ -455,15 +505,20 @@
       var sd = hd / BH, dx = r.left + r.width / 2 - BW * sd / 2, dy = r.bottom - BH * sd;
       var x = sm.x + (dx - sm.x) * t, y = sm.y + (dy - sm.y) * t, sc = sm.s + (sd - sm.s) * t;
       root.style.transform = "translate3d(" + x.toFixed(1) + "px," + y.toFixed(1) + "px,0) scale(" + sc.toFixed(4) + ")";
-      pose(t > .85 ? "cross" : (moving && !reduce ? "walk" : "idle"));
-      if (Math.abs(fx - sm.x) + Math.abs(fy - sm.y) + Math.abs(sf - sm.s) > .3) raf = requestAnimationFrame(frame);
+
+      // camina mientras se mueve; el paso va al ritmo de lo que avanza
+      var dist = lx === null ? 0 : Math.hypot(x - lx, y - ly);
+      lx = x; ly = y;
+      var walking = !reduce && t < .85 && dist > .25;
+      amp += ((walking ? 1 : 0) - amp) * .25;
+      if (walking) phase += dist / (BH * sc * .8) * 6.2832;
+      draw();
+
+      var settling = Math.abs(fx - sm.x) + Math.abs(fy - sm.y) + Math.abs(sf - sm.s) > .3;
+      if (settling || amp > .02) raf = requestAnimationFrame(frame);
     }
     function kick() { if (!raf) raf = requestAnimationFrame(frame); }
-    window.addEventListener("scroll", function () {
-      moving = true; clearTimeout(timer);
-      timer = setTimeout(function () { moving = false; kick(); }, 170);
-      kick();
-    }, { passive: true });
+    window.addEventListener("scroll", kick, { passive: true });
     window.addEventListener("resize", kick);
     window.addEventListener("load", kick);
     kick();
