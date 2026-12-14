@@ -125,7 +125,7 @@
   .contact .wrap { display: flex; justify-content: center; }
   .dcard { width: min(100%, 460px); margin-inline: auto; }
   .dcard-stage { position: relative; z-index: 1; margin-bottom: -2.6rem; }
-  .dock { height: clamp(150px, 42vw, 210px); }
+  .dock { aspect-ratio: 9 / 5; }
   .ped { position: relative; height: 74px; margin-top: -8px; display: flex; justify-content: center; }
   .ped-slab {
     width: 54%; height: 100%; display: grid; place-items: center; border-radius: 16px;
@@ -160,7 +160,7 @@
   .dcard-pill .ok { display: none; }
   .dcard-pill.done .ok { display: block; }
   .dcard-pill.done .cp { display: none; }
-  .dcard h2 { margin: 1.2rem 0 0; font-family: var(--f-pixel); font-weight: 700; font-size: clamp(2.2rem, 11vw, 3.1rem); line-height: 1; letter-spacing: .02em; text-transform: uppercase; }
+  .dcard h2 { margin: 1.2rem 0 0; font-family: var(--f-pixel); font-weight: 700; font-size: min(2.5rem, calc((100vw - 80px) / 10.4)); line-height: 1; white-space: nowrap; letter-spacing: .02em; text-transform: uppercase; }
   .dcard p { margin: .9rem 0 0; font-size: 1.08rem; line-height: 1.55; color: #e6f6fd; }
   .dcard p b { color: #fff; }
   .dcard-chips { display: flex; flex-wrap: wrap; gap: .45rem; margin-top: 1rem; }
@@ -193,8 +193,8 @@
   .buddy img.on { opacity: 1; }
   @media print { .buddy { display: none; } }
 
-  .contact { padding-block: 4rem 2.5rem; }
-  footer { padding-block: 1.5rem 2rem; border-top: 1px solid var(--line); }
+  .contact { padding-block: 4rem 1.5rem; }
+  footer { padding-block: 1.25rem 1.5rem; border-top: 1px solid var(--line); }
   footer .wrap { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .5rem 1rem; }
 
   @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
@@ -308,7 +308,7 @@
           <div class="dock" id="dock"></div>
           <div class="ped">
             <span class="ped-tile l" style="color:#38c8f2"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H8l-5 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg></span>
-            <span class="ped-slab"><svg viewBox="0 0 48 48" aria-hidden="true"><path fill="#38c8f2" d="M10 12c3-2 8-4 14-4s11 2 14 4c3 5 5 12 5 20-3 2-7 4-11 5l-2-4c-4 1-9 1-13 0l-2 4c-4-1-8-3-11-5 0-8 2-15 6-20z"/><ellipse cx="17" cy="26" rx="3.6" ry="4.4" fill="#0b3a50"/><ellipse cx="31" cy="26" rx="3.6" ry="4.4" fill="#0b3a50"/></svg></span>
+            <span class="ped-slab" id="slab"><svg viewBox="0 0 48 48" aria-hidden="true"><path fill="#38c8f2" d="M10 12c3-2 8-4 14-4s11 2 14 4c3 5 5 12 5 20-3 2-7 4-11 5l-2-4c-4 1-9 1-13 0l-2 4c-4-1-8-3-11-5 0-8 2-15 6-20z"/><ellipse cx="17" cy="26" rx="3.6" ry="4.4" fill="#0b3a50"/><ellipse cx="31" cy="26" rx="3.6" ry="4.4" fill="#0b3a50"/></svg></span>
             <span class="ped-tile r" style="color:#38c8f2"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/></svg></span>
           </div>
         </div>
@@ -407,7 +407,7 @@
   // NameMC no tiene API pública: la skin se pide por UUID a servicios de skins, con respaldos.
   (function () {
     var UUID = "eeb27e14-e2d5-4ba5-aefc-3bf26da3c854", NAME = "iLaxucy";
-    var root = document.getElementById("buddy"), dock = document.getElementById("dock");
+    var root = document.getElementById("buddy"), dock = document.getElementById("dock"), slab = document.getElementById("slab");
     var reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     var BW = 120, BH = 200, DPR = 2;
     var cv = document.createElement("canvas"), ctx = cv.getContext("2d");
@@ -506,11 +506,15 @@
       var r = dock.getBoundingClientRect();
       var t = clamp((vh - r.top - 60) / (vh * .4), 0, 1);
       t = t * t * (3 - 2 * t);
-      var hd = r.height, w9 = clamp((p - .9) / .1, 0, 1);
-      hd += (Math.min(hd, Math.max(70, r.bottom - 62)) - hd) * w9;
-      var sd = hd / BH, dx = r.left + r.width / 2 - BW * sd / 2, dy = r.bottom - BH * sd;
+      var vis = r.height, w9 = clamp((p - .9) / .1, 0, 1);   // alto visible: cabeza y torso
+      vis += (Math.min(vis, Math.max(70, r.bottom - 62)) - vis) * w9;
+      var hd = vis / .56, sd = hd / BH, dx = r.left + r.width / 2 - BW * sd / 2, dy = r.bottom - vis - .025 * hd;
       var x = sm.x + (dx - sm.x) * t, y = sm.y + (dy - sm.y) * t, sc = sm.s + (sd - sm.s) * t;
       root.style.transform = "translate3d(" + x.toFixed(1) + "px," + y.toFixed(1) + "px,0) scale(" + sc.toFixed(4) + ")";
+      // las piernas quedan escondidas detras del pedestal
+      var cut = slab.getBoundingClientRect().top + 3, tc = clamp((t - .6) / .4, 0, 1);
+      var crop = Math.max(0, (y + BH * sc - cut) / sc) * tc;
+      root.style.clipPath = crop > .5 ? "inset(0 0 " + crop.toFixed(1) + "px 0)" : "none";
 
       // camina mientras se mueve; el paso va al ritmo de lo que avanza
       var dist = lx === null ? 0 : Math.hypot(x - lx, y - ly);
